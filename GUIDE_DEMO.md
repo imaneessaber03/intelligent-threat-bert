@@ -1,40 +1,71 @@
-# Demo guide
+# Guide de démonstration — Classification de phrases CTI
 
-## 1. Environment
+## 1. Objectif
 
-Use Python 3.10 or newer. Create and activate a virtual environment, then install dependencies:
+Ce guide présente, à titre pédagogique, le fonctionnement d'un système qui classe des phrases issues de rapports de Threat Intelligence selon les techniques et tactiques MITRE ATT&CK.
 
-```bash
-python -m venv .venv
-# Windows PowerShell
-.venv\Scripts\Activate.ps1
-# Linux / macOS
-source .venv/bin/activate
+**Important :** ce dépôt documente les modèles et les expérimentations. Il ne contient pas d'application exécutable, de poids de modèles ni de jeu de données à télécharger. Les étapes ci-dessous décrivent le processus de classification ; elles ne constituent pas un tutoriel d'installation ou d'exécution.
 
-pip install -r requirements.txt
-```
+## 2. Exemple de phrase CTI
 
-## 2. Model and data artifacts
+Phrase illustrative :
 
-The repository intentionally excludes trained weights, local datasets and experiment outputs. Before running the application, place the required artifacts in the local directories expected by the source code:
+> The malware extracts credentials from LSASS memory.
 
-- `models/` — trained model files and tokenizer/configuration artifacts.
-- `data/processed/` — label mapping files required by inference.
+Cette phrase décrit un comportement associé à la technique **T1003.001 — LSASS Memory**, dans la tactique **Credential Access**, selon MITRE ATT&CK.
 
-These local artifacts are not tracked by Git.
+Cet exemple sert à illustrer le type de correspondance recherché. Une prédiction automatique doit toujours être vérifiée dans son contexte.
 
-## 3. Launch the application
+## 3. Étapes du processus de classification
 
-From the repository root:
+### Étape 1 — Préparation du texte
 
-```bash
-streamlit run app/app.py
-```
+La phrase CTI est nettoyée et préparée avant son traitement. Les opérations exactes dépendent de l'approche utilisée et de sa configuration.
 
-## 4. Interpretation
+### Étape 2 — Représentation du texte
 
-The application produces model predictions, not verified incident findings. Review each result against the original CTI context and consult the relevant MITRE ATT&CK technique page before using it in an investigation.
+Les modèles classiques utilisent une représentation numérique TF-IDF, qui pondère les termes selon leur fréquence dans les textes.
 
-## 5. Training workflow
+BERT-base et SecBERT utilisent leur tokenizer pour transformer le texte en tokens et identifiants compréhensibles par le modèle Transformer.
 
-The training scripts in `src/` document the experimental workflow. Training requires the public dataset to be obtained separately and placed in the expected local data directory. Model training is computationally intensive; a compatible GPU is recommended for Transformer fine-tuning.
+### Étape 3 — Prédiction de la technique
+
+Le modèle analyse la représentation de la phrase et produit un score pour les classes de techniques ATT&CK apprises pendant l'entraînement. La classe ayant le score le plus élevé peut être proposée comme prédiction principale.
+
+### Étape 4 — Association à une tactique
+
+La technique prédite peut être associée à sa tactique correspondante à partir de la taxonomie MITRE ATT&CK.
+
+### Étape 5 — Validation par l'analyste
+
+L'analyste examine la phrase originale, son contexte et la prédiction. Il vérifie que le comportement décrit correspond réellement à la technique proposée avant de retenir cette classification.
+
+## 4. Comprendre les scores
+
+Un score de sortie indique le degré de préférence du modèle pour une classe par rapport aux autres classes considérées. Il ne constitue pas automatiquement une probabilité calibrée et ne doit pas être interprété comme une preuve.
+
+Une phrase courte, ambiguë ou sortie du domaine couvert par les données d'entraînement peut conduire à une prédiction incorrecte.
+
+## 5. Comparer les approches
+
+Les quatre approches documentées dans ce projet sont :
+
+- **TF-IDF + Logistic Regression** : modèle classique rapide, fondé sur les fréquences de termes.
+- **TF-IDF + Linear SVM** : modèle classique qui sépare les classes à l'aide d'hyperplans.
+- **BERT-base** : Transformer pré-entraîné généraliste, adapté à la tâche par fine-tuning.
+- **SecBERT** : modèle de la famille BERT pré-entraîné sur des textes liés à la cybersécurité, puis adapté à la classification étudiée.
+
+Pour comparer les résultats, il est utile d'examiner l'accuracy, le macro F1-score et la matrice de confusion. Le macro F1-score donne le même poids à chaque classe et aide à observer les performances lorsque les classes sont déséquilibrées.
+
+Les résultats expérimentaux détaillés sont présentés dans [MODEL_COMPARISON.md](MODEL_COMPARISON.md), et le fonctionnement des architectures dans [MODEL_ARCHITECTURES.md](MODEL_ARCHITECTURES.md).
+
+## 6. Limites à garder à l'esprit
+
+- Le modèle ne reconnaît que les classes représentées dans son apprentissage.
+- Une phrase peut contenir plusieurs comportements, alors que le protocole étudié peut ne produire qu'une seule classe.
+- Les performances mesurées dépendent du jeu de données, de sa répartition et du protocole expérimental.
+- Une prédiction ne remplace ni l'analyse CTI ni la validation d'un analyste.
+
+## 7. Documentation du projet
+
+Ce dépôt est consacré à la documentation des architectures, à la comparaison expérimentale et à l'interprétation des résultats. Il ne fournit pas le code source de l'application, les poids entraînés ou les données utilisées dans les expérimentations.
